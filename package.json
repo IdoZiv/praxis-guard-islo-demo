@@ -1,0 +1,14 @@
+{
+  "name": "praxis-guard-islo-demo",
+  "version": "1.0.0",
+  "private": false,
+  "type": "module",
+  "scripts": {
+    "preview": "node src/index.js",
+    "test": "node test/summary.test.js",
+    "deploy:demo": "node scripts/fake-deploy.js"
+  },
+  "engines": {
+    "node": ">=20"
+  }
+}
