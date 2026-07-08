@@ -1,11 +1,13 @@
 export function summarizeOrders(orders) {
   const total = orders.reduce((sum, order) => sum + order.total, 0);
   const pending = orders.filter((order) => order.status === "pending").length;
+  const average = orders.length === 0 ? 0 : total / orders.length;
 
   return {
     count: orders.length,
     pending,
     total: Number(total.toFixed(2)),
+    average: Number(average.toFixed(2)),
   };
 }
 
