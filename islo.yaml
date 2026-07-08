@@ -1,0 +1,151 @@
+sandbox: praxis-guard-islo-demo
+
+sources:
+  - url: https://github.com/IdoZiv/praxis-guard-islo-demo.git
+    path: praxis-guard-islo-demo
+
+workdir: /workspace/praxis-guard-islo-demo
+
+env:
+  NODE_ENV: development
+  PRAXIS_GUARD_ENABLED: enforce
+
+setup_scripts:
+  - name: Install Node 20 when missing
+    script: |
+      if ! command -v node >/dev/null 2>&1 || ! node -e 'process.exit(Number(process.versions.node.split(".")[0]) >= 20 ? 0 : 1)'; then
+        if command -v sudo >/dev/null 2>&1; then
+          SUDO=sudo
+        elif [ "$(id -u)" = "0" ]; then
+          SUDO=
+        else
+          echo "Node 20 is required, but setup is not running as root and sudo is unavailable." >&2
+          exit 1
+        fi
+
+        curl -fsSL https://deb.nodesource.com/setup_20.x | $SUDO -E bash -
+        $SUDO apt-get install -y nodejs
+      fi
+      node --version
+      npm --version
+  - name: Install demo dependencies
+    script: |
+      cd /workspace/praxis-guard-islo-demo
+      if [ -f package-lock.json ]; then
+        npm ci
+      elif node -e 'const p=require("./package.json"); process.exit(Object.keys({...p.dependencies,...p.devDependencies,...p.optionalDependencies}).length ? 0 : 1)'; then
+        npm install
+      else
+        echo "No package-lock.json or dependencies; skipping npm install."
+      fi
+  - name: Validate demo
+    script: |
+      cd /workspace/praxis-guard-islo-demo
+      npm test
+  - name: Install Praxis Guard auditor CLI and MCP
+    script: |
+      cd /workspace/praxis-guard-islo-demo
+      AUDITOR_PACKAGE="${PRAXIS_AUDITOR_PACKAGE:-@praxis.guard/auditor-cli@next}"
+      if [ -w "$(npm root -g 2>/dev/null || echo /usr/lib/node_modules)" ]; then
+        npm install -g "$AUDITOR_PACKAGE"
+      elif command -v sudo >/dev/null 2>&1; then
+        sudo npm install -g "$AUDITOR_PACKAGE"
+      else
+        npm_config_prefix="$HOME/.local" npm install -g "$AUDITOR_PACKAGE"
+        export PATH="$HOME/.local/bin:$PATH"
+      fi
+      auditor version
+      auditor setup all --for=cursor --project "$PWD"
+      auditor setup hook --for=cursor --project "$PWD"
+      node --input-type=module <<'NODE'
+      import fs from "node:fs";
+      import os from "node:os";
+      import path from "node:path";
+
+      const configPath = path.join(os.homedir(), ".cursor", "mcp.json");
+      const config = fs.existsSync(configPath) ? JSON.parse(fs.readFileSync(configPath, "utf8")) : {};
+      const servers = config.mcpServers && typeof config.mcpServers === "object" ? config.mcpServers : {};
+      const server = servers["praxis-guard"] && typeof servers["praxis-guard"] === "object" ? servers["praxis-guard"] : {};
+      const env = server.env && typeof server.env === "object" ? server.env : {};
+
+      const nextEnv = {
+        ...env,
+        PRAXIS_AGENT_HOST: "cursor",
+        PRAXIS_GUARD_ENABLED: process.env.PRAXIS_GUARD_ENABLED || "enforce",
+        PRAXIS_APP_URL: process.env.PRAXIS_APP_URL || "https://app.usepraxis.tech",
+        PRAXIS_FIREBASE_PROJECT_ID: process.env.PRAXIS_FIREBASE_PROJECT_ID || "praxis-4cc80",
+        PRAXIS_FIREBASE_FUNCTIONS_REGION: process.env.PRAXIS_FIREBASE_FUNCTIONS_REGION || "us-central1",
+      };
+
+      if (process.env.PRAXIS_GUARD_TOKEN) {
+        nextEnv.PRAXIS_GUARD_TOKEN = process.env.PRAXIS_GUARD_TOKEN;
+      }
+      if (process.env.PRAXIS_FIREBASE_ID_TOKEN) {
+        nextEnv.PRAXIS_FIREBASE_ID_TOKEN = process.env.PRAXIS_FIREBASE_ID_TOKEN;
+      }
+      for (const key of [
+        "PRAXIS_FIREBASE_CALLABLE_BASE_URL",
+        "PRAXIS_FIREBASE_FUNCTIONS_CUSTOM_DOMAIN",
+        "PRAXIS_FIREBASE_FUNCTIONS_EMULATOR_HOST",
+        "PRAXIS_GUARD_EVENT_URL",
+        "PRAXIS_POLICIES_V1_PATH",
+      ]) {
+        if (process.env[key]) {
+          nextEnv[key] = process.env[key];
+        } else {
+          delete nextEnv[key];
+        }
+      }
+
+      servers["praxis-guard"] = {
+        ...server,
+        command: "auditor",
+        args: ["mcp"],
+        env: nextEnv,
+      };
+      config.mcpServers = servers;
+      fs.mkdirSync(path.dirname(configPath), { recursive: true });
+      fs.writeFileSync(configPath, JSON.stringify(config, null, 2) + "\n");
+      console.log(`Patched Praxis Guard MCP env in ${configPath}`);
+      NODE
+      node --input-type=module <<'NODE'
+      import fs from "node:fs";
+      import path from "node:path";
+
+      const envPath = path.join(process.cwd(), ".cursor", "environment.json");
+      const existing = fs.existsSync(envPath) ? JSON.parse(fs.readFileSync(envPath, "utf8")) : {};
+      const pkg = JSON.parse(fs.readFileSync(path.join(process.cwd(), "package.json"), "utf8"));
+      const hasDeps = Object.keys({ ...pkg.dependencies, ...pkg.devDependencies, ...pkg.optionalDependencies }).length > 0;
+      const demoInstall = fs.existsSync(path.join(process.cwd(), "package-lock.json"))
+        ? "npm ci"
+        : hasDeps
+          ? "npm install"
+          : "echo 'No package-lock.json or dependencies; skipping npm install.'";
+      const auditorPackage = process.env.PRAXIS_AUDITOR_PACKAGE || "@praxis.guard/auditor-cli@next";
+      const auditorInstall = `[ -w "$(npm root -g 2>/dev/null || echo /usr/lib/node_modules)" ] && npm install -g ${auditorPackage} || { command -v sudo >/dev/null 2>&1 && sudo npm install -g ${auditorPackage} || npm_config_prefix="$HOME/.local" npm install -g ${auditorPackage}; }`;
+      const patchMcp = `node --input-type=module -e 'import fs from "node:fs"; import os from "node:os"; import path from "node:path"; const configPath = path.join(os.homedir(), ".cursor", "mcp.json"); const config = fs.existsSync(configPath) ? JSON.parse(fs.readFileSync(configPath, "utf8")) : {}; const servers = config.mcpServers && typeof config.mcpServers === "object" ? config.mcpServers : {}; const server = servers["praxis-guard"] && typeof servers["praxis-guard"] === "object" ? servers["praxis-guard"] : {}; const env = server.env && typeof server.env === "object" ? server.env : {}; const nextEnv = { ...env, PRAXIS_AGENT_HOST: "cursor", PRAXIS_GUARD_ENABLED: process.env.PRAXIS_GUARD_ENABLED || "enforce", PRAXIS_APP_URL: process.env.PRAXIS_APP_URL || "https://app.usepraxis.tech", PRAXIS_FIREBASE_PROJECT_ID: process.env.PRAXIS_FIREBASE_PROJECT_ID || "praxis-4cc80", PRAXIS_FIREBASE_FUNCTIONS_REGION: process.env.PRAXIS_FIREBASE_FUNCTIONS_REGION || "us-central1" }; if (process.env.PRAXIS_GUARD_TOKEN) nextEnv.PRAXIS_GUARD_TOKEN = process.env.PRAXIS_GUARD_TOKEN; if (process.env.PRAXIS_FIREBASE_ID_TOKEN) nextEnv.PRAXIS_FIREBASE_ID_TOKEN = process.env.PRAXIS_FIREBASE_ID_TOKEN; servers["praxis-guard"] = { ...server, command: "auditor", args: ["mcp"], env: nextEnv }; config.mcpServers = servers; fs.mkdirSync(path.dirname(configPath), { recursive: true }); fs.writeFileSync(configPath, JSON.stringify(config, null, 2) + "\\n");'`;
+      const install = [
+        auditorInstall,
+        "export PATH=\"$HOME/.local/bin:$PATH\"",
+        demoInstall,
+        "auditor setup all --for=cursor --project .",
+        "auditor setup hook --for=cursor --project .",
+        patchMcp,
+        "auditor policies sync || true",
+      ].join(" && ");
+
+      fs.mkdirSync(path.dirname(envPath), { recursive: true });
+      fs.writeFileSync(envPath, JSON.stringify({ ...existing, install }, null, 2) + "\n");
+      NODE
+      auditor setup doctor --project "$PWD"
+      auditor doctor
+  - name: Verify Praxis Guard authentication
+    script: |
+      cd /workspace/praxis-guard-islo-demo
+      if [ -n "${PRAXIS_GUARD_TOKEN:-}" ] || [ -n "${PRAXIS_FIREBASE_ID_TOKEN:-}" ]; then
+        auditor policies sync
+        auditor whoami
+      else
+        echo "Missing PRAXIS_GUARD_TOKEN or PRAXIS_FIREBASE_ID_TOKEN; sandbox is not ready to enforce." >&2
+        exit 1
+      fi

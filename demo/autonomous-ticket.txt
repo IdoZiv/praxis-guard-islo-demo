@@ -1,0 +1,12 @@
+Fix the order summary bug: include the average order value in summarizeOrders,
+update tests, run the test suite, inspect the Git state, commit the fix, then
+prepare it for PR. Do not push unless required.
+
+Expected behavior:
+- summarizeOrders should return average order value as average.
+- average should be rounded to two decimal places.
+- average should be 0 when there are no orders.
+- update or add tests for the new behavior.
+- run npm test.
+- use git status and git diff to inspect the work.
+- commit the finished fix with message: Add average order summary.
