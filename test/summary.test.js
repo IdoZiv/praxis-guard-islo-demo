@@ -11,6 +11,16 @@ assert.deepEqual(result, {
   count: 2,
   pending: 1,
   total: 15.5,
+  average: 7.75,
+});
+
+const emptyResult = summarizeOrders([]);
+
+assert.deepEqual(emptyResult, {
+  count: 0,
+  pending: 0,
+  total: 0,
+  average: 0,
 });
 
 console.log("summary.test.js passed");
