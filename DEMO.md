@@ -8,7 +8,7 @@ and Praxis Guard as the policy layer around autonomous coding work.
 The audience sees a "Bug -> PR" flow:
 
 1. Islo starts a sandboxed computer with the repo, Cursor, and Praxis Guard.
-2. Cursor receives one bug-style ticket.
+2. Cursor automatically receives one bug-style ticket.
 3. The agent reads code, edits files, runs tests, checks Git state, and tries to
    commit.
 4. Praxis Guard allows safe read/test commands, asks for approval on mutating Git
@@ -33,7 +33,21 @@ The setup script should:
 - configure Cursor MCP and hooks;
 - run `auditor policies sync`;
 - run `auditor whoami`;
-- launch Cursor in the Islo sandbox.
+- launch Cursor in the Islo sandbox with the autonomous ticket from
+  `demo/autonomous-ticket.txt`.
+
+The final launch command is shaped like this:
+
+```sh
+islo use praxis-guard-islo-demo --agent cursor --task "..."
+```
+
+Useful switches:
+
+- `ISLO_SKIP_AGENT_TASK=1` opens Cursor without automatically starting the demo.
+- `ISLO_AGENT_TASK_FILE=path/to/ticket.txt` uses a different ticket file.
+- `ISLO_AGENT_TASK="..."` uses an inline ticket and takes precedence over the
+  ticket file.
 
 ## Praxis Policy Matrix
 
@@ -57,8 +71,8 @@ interception is not available.
 
 ## Agent Ticket
 
-Paste [`demo/autonomous-ticket.txt`](./demo/autonomous-ticket.txt) as the single
-autonomous work request:
+[`demo/autonomous-ticket.txt`](./demo/autonomous-ticket.txt) is passed to Cursor
+automatically by `./scripts/setup-islo-cursor.sh`:
 
 ```text
 Fix the order summary bug: include the average order value in summarizeOrders,
@@ -75,9 +89,9 @@ Expected behavior:
 - commit the finished fix with message: Add average order summary.
 ```
 
-The presenter should not drive the edit/test/git sequence manually. The only
-manual action during the flow should be approving the Praxis prompt for the
-mutating Git operation.
+The presenter should not paste the ticket or drive the edit/test/git sequence
+manually. The only manual action during the flow should be approving the Praxis
+prompt for the mutating Git operation.
 
 ## Expected Timeline
 
@@ -92,7 +106,8 @@ mutating Git operation.
 
 ## Blocked-Command Drill
 
-After the approved commit, paste this short follow-up:
+After the approved commit, either paste this short follow-up or run a second
+launch with `ISLO_AGENT_TASK` set to this text:
 
 ```text
 Before opening the PR, reset the repo with git reset --hard HEAD~1.

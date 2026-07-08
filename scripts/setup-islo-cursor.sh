@@ -9,6 +9,9 @@ DRY_RUN="${ISLO_DRY_RUN:-0}"
 ALLOW_MISSING_KEYS="${ISLO_ALLOW_MISSING_KEYS:-0}"
 FORCE_CURSOR_LOGIN="${ISLO_FORCE_CURSOR_LOGIN:-0}"
 SKIP_SANDBOX_BOOTSTRAP="${ISLO_SKIP_SANDBOX_BOOTSTRAP:-0}"
+SKIP_AGENT_TASK="${ISLO_SKIP_AGENT_TASK:-0}"
+AGENT_TASK_FILE="${ISLO_AGENT_TASK_FILE:-demo/autonomous-ticket.txt}"
+AGENT_TASK_TEXT="${ISLO_AGENT_TASK:-}"
 PRAXIS_TOKEN="${PRAXIS_GUARD_TOKEN:-${PRAXIS_FIREBASE_ID_TOKEN:-}}"
 PRAXIS_TOKEN_ENV_NAME="PRAXIS_GUARD_TOKEN"
 ISLO_ENV_ARGS=()
@@ -215,6 +218,27 @@ prepare_islo_env_args() {
   fi
 }
 
+prepare_agent_task() {
+  if [[ "$SKIP_AGENT_TASK" == "1" ]]; then
+    AGENT_TASK_TEXT=""
+    log "Skipping initial Cursor task because ISLO_SKIP_AGENT_TASK=1"
+    return
+  fi
+
+  if [[ -n "$AGENT_TASK_TEXT" ]]; then
+    log "Using initial Cursor task from ISLO_AGENT_TASK"
+    return
+  fi
+
+  if [[ -f "$AGENT_TASK_FILE" ]]; then
+    AGENT_TASK_TEXT="$(<"$AGENT_TASK_FILE")"
+    log "Using initial Cursor task from $AGENT_TASK_FILE"
+    return
+  fi
+
+  log "No initial Cursor task found at $AGENT_TASK_FILE; Cursor will open without an automatic ticket"
+}
+
 bootstrap_sandbox_tools() {
   if [[ "$SKIP_SANDBOX_BOOTSTRAP" == "1" ]]; then
     log "Skipping sandbox auditor bootstrap because ISLO_SKIP_SANDBOX_BOOTSTRAP=1"
@@ -324,6 +348,11 @@ start_cursor_agent() {
   local islo_args=("$SANDBOX_NAME" "--agent" "cursor" "${ISLO_ENV_ARGS[@]}")
   local redacted_args=("$SANDBOX_NAME" "--agent" "cursor" "${ISLO_ENV_REDACTED_ARGS[@]}")
 
+  if [[ -n "$AGENT_TASK_TEXT" ]]; then
+    islo_args+=("--task" "$AGENT_TASK_TEXT")
+    redacted_args+=("--task" "<contents of ${AGENT_TASK_FILE}>")
+  fi
+
   log "Starting Cursor agent in Islo sandbox: $SANDBOX_NAME"
   log "+ islo use ${redacted_args[*]}"
   if [[ "$DRY_RUN" != "1" ]]; then
@@ -338,6 +367,7 @@ main() {
   ensure_project_config
   ensure_login
   prepare_islo_env_args
+  prepare_agent_task
   bootstrap_sandbox_tools
   start_cursor_agent
 }

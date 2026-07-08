@@ -24,10 +24,10 @@ If you prefer not to export keys first, run the script directly and it will prom
 ./scripts/setup-islo-cursor.sh
 ```
 
-The setup script checks the local repo, asks for the Cursor and Praxis keys if they are not already exported, installs the Islo CLI if needed, runs `islo login`, skips Cursor web login when `CURSOR_API_KEY` is already exported, ensures the Islo project config exists, and starts Cursor in the sandbox with the required `--env` values:
+The setup script checks the local repo, asks for the Cursor and Praxis keys if they are not already exported, installs the Islo CLI if needed, runs `islo login`, skips Cursor web login when `CURSOR_API_KEY` is already exported, ensures the Islo project config exists, and starts Cursor in the sandbox with the required `--env` values and the autonomous demo ticket:
 
 ```sh
-islo use praxis-guard-islo-demo --agent cursor --env CURSOR_API_KEY=... --env PRAXIS_GUARD_TOKEN=...
+islo use praxis-guard-islo-demo --agent cursor --env CURSOR_API_KEY=... --env PRAXIS_GUARD_TOKEN=... --task "..."
 ```
 
 Optional environment variables:
@@ -37,6 +37,9 @@ Optional environment variables:
 - `ISLO_SKIP_LOGIN=1` skips interactive Islo and Cursor login checks.
 - `ISLO_FORCE_CURSOR_LOGIN=1` runs `islo login --tool cursor` even when `CURSOR_API_KEY` is exported.
 - `ISLO_SKIP_SANDBOX_BOOTSTRAP=1` skips the repair step that installs `auditor` and configures Cursor MCP/hooks inside the sandbox.
+- `ISLO_SKIP_AGENT_TASK=1` opens Cursor without automatically starting the demo ticket.
+- `ISLO_AGENT_TASK_FILE` changes the ticket file. The default is `demo/autonomous-ticket.txt`.
+- `ISLO_AGENT_TASK` passes an inline ticket and takes precedence over `ISLO_AGENT_TASK_FILE`.
 - `ISLO_ALLOW_MISSING_KEYS=1` skips key prompts, useful only for debugging setup mechanics.
 - `CURSOR_API_KEY` is passed into the sandbox for Cursor.
 - `PRAXIS_GUARD_TOKEN` is passed into the sandbox for `auditor whoami`, policy sync, and enforcement.
@@ -54,14 +57,15 @@ Run auditor whoami and show me the output.
 ## Autonomous Demo Flow
 
 This repo is set up for a "Bug -> PR" style demo. The presenter launches the
-Islo sandbox, gives Cursor one high-level ticket, and lets the agent do the
-code/test/git work autonomously. Praxis Guard should only become visible when
-the agent crosses a policy boundary.
+Islo sandbox, and the setup script gives Cursor the high-level ticket from
+`demo/autonomous-ticket.txt`. The agent then does the code/test/git work
+autonomously. Praxis Guard should only become visible when the agent crosses a
+policy boundary.
 
-Full presenter notes, the agent ticket, and the policy matrix are in
+Full presenter notes, the automatic agent ticket, and the policy matrix are in
 [`DEMO.md`](./DEMO.md).
 
-After the Cursor agent starts in Islo, give it this ticket:
+By default, `./scripts/setup-islo-cursor.sh` launches Cursor with this ticket:
 
 ```text
 Fix the order summary bug: include the average order value in summarizeOrders,
