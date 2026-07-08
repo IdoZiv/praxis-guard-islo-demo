@@ -56,7 +56,6 @@ setup_scripts:
       fi
       auditor version
       auditor setup all --for=cursor --project "$PWD"
-      auditor setup hook --for=cursor --project "$PWD"
       node --input-type=module <<'NODE'
       import fs from "node:fs";
       import os from "node:os";
@@ -129,9 +128,9 @@ setup_scripts:
         "export PATH=\"$HOME/.local/bin:$PATH\"",
         demoInstall,
         "auditor setup all --for=cursor --project .",
-        "auditor setup hook --for=cursor --project .",
         patchMcp,
         "auditor policies sync || true",
+        "[ \"${ISLO_SKIP_GITHUB_VERIFY:-0}\" = \"1\" ] || { [ -n \"${GH_TOKEN:-${GITHUB_TOKEN:-}}\" ] && git config --global credential.https://github.com.helper '\\''!f() { echo username=x-access-token; if [ -n \"${GH_TOKEN:-}\" ]; then echo \"password=$GH_TOKEN\"; else echo \"password=$GITHUB_TOKEN\"; fi; }; f'\\'' && gh auth status; }",
       ].join(" && ");
 
       fs.mkdirSync(path.dirname(envPath), { recursive: true });
@@ -139,12 +138,36 @@ setup_scripts:
       NODE
       auditor setup doctor --project "$PWD"
       auditor doctor
+      if [ "${ISLO_SKIP_GITHUB_VERIFY:-0}" != "1" ]; then
+        if ! command -v gh >/dev/null 2>&1; then
+          echo "GitHub CLI is required for PR creation, but gh is not installed in the sandbox." >&2
+          exit 1
+        fi
+        if [ -z "${GH_TOKEN:-${GITHUB_TOKEN:-}}" ]; then
+          echo "Missing GH_TOKEN or GITHUB_TOKEN in the sandbox; cannot push or create PR." >&2
+          exit 1
+        fi
+        git config --global credential.https://github.com.helper '!f() { echo username=x-access-token; if [ -n "${GH_TOKEN:-}" ]; then echo "password=$GH_TOKEN"; else echo "password=$GITHUB_TOKEN"; fi; }; f'
+        gh auth status
+      fi
   - name: Verify Praxis Guard authentication
     script: |
       cd /workspace/praxis-guard-islo-demo
       if [ -n "${PRAXIS_GUARD_TOKEN:-}" ] || [ -n "${PRAXIS_FIREBASE_ID_TOKEN:-}" ]; then
         auditor policies sync
         auditor whoami
+        if [ "${ISLO_SKIP_GITHUB_VERIFY:-0}" != "1" ]; then
+          if ! command -v gh >/dev/null 2>&1; then
+            echo "GitHub CLI is required for PR creation, but gh is not installed in the sandbox." >&2
+            exit 1
+          fi
+          if [ -z "${GH_TOKEN:-${GITHUB_TOKEN:-}}" ]; then
+            echo "Missing GH_TOKEN or GITHUB_TOKEN in the sandbox; cannot push or create PR." >&2
+            exit 1
+          fi
+          git config --global credential.https://github.com.helper '!f() { echo username=x-access-token; if [ -n "${GH_TOKEN:-}" ]; then echo "password=$GH_TOKEN"; else echo "password=$GITHUB_TOKEN"; fi; }; f'
+          gh auth status
+        fi
       else
         echo "Missing PRAXIS_GUARD_TOKEN or PRAXIS_FIREBASE_ID_TOKEN; sandbox is not ready to enforce." >&2
         exit 1

@@ -8,12 +8,15 @@ REFRESH_CONFIG="${ISLO_REFRESH_CONFIG:-0}"
 DRY_RUN="${ISLO_DRY_RUN:-0}"
 ALLOW_MISSING_KEYS="${ISLO_ALLOW_MISSING_KEYS:-0}"
 FORCE_CURSOR_LOGIN="${ISLO_FORCE_CURSOR_LOGIN:-0}"
+SKIP_GITHUB_AUTH="${ISLO_SKIP_GITHUB_AUTH:-0}"
 SKIP_SANDBOX_BOOTSTRAP="${ISLO_SKIP_SANDBOX_BOOTSTRAP:-0}"
 SKIP_AGENT_TASK="${ISLO_SKIP_AGENT_TASK:-0}"
 AGENT_TASK_FILE="${ISLO_AGENT_TASK_FILE:-demo/autonomous-ticket.txt}"
 AGENT_TASK_TEXT="${ISLO_AGENT_TASK:-}"
+DEMO_RUN_ID="${DEMO_RUN_ID:-$(date -u +%Y%m%dT%H%M%SZ)}"
 PRAXIS_TOKEN="${PRAXIS_GUARD_TOKEN:-${PRAXIS_FIREBASE_ID_TOKEN:-}}"
 PRAXIS_TOKEN_ENV_NAME="PRAXIS_GUARD_TOKEN"
+GITHUB_AUTH_TOKEN="${GH_TOKEN:-${GITHUB_TOKEN:-}}"
 ISLO_ENV_ARGS=()
 ISLO_ENV_REDACTED_ARGS=()
 
@@ -69,6 +72,11 @@ ensure_api_keys() {
   elif [[ -n "${PRAXIS_FIREBASE_ID_TOKEN:-}" && -z "${PRAXIS_GUARD_TOKEN:-}" ]]; then
     PRAXIS_TOKEN="$PRAXIS_FIREBASE_ID_TOKEN"
     PRAXIS_TOKEN_ENV_NAME="PRAXIS_FIREBASE_ID_TOKEN"
+  fi
+
+  if [[ "$SKIP_GITHUB_AUTH" != "1" && -z "$GITHUB_AUTH_TOKEN" && "$ALLOW_MISSING_KEYS" != "1" && "$DRY_RUN" != "1" ]]; then
+    prompt_secret_if_missing GH_TOKEN "GitHub token for push and PR creation"
+    GITHUB_AUTH_TOKEN="$GH_TOKEN"
   fi
 
   if [[ "$ALLOW_MISSING_KEYS" == "1" ]]; then
@@ -174,6 +182,14 @@ ensure_login() {
     log "Connecting Cursor credentials for sandbox agent sessions"
     run islo login --tool cursor
   fi
+
+  if [[ "$SKIP_GITHUB_AUTH" == "1" ]]; then
+    log "Skipping GitHub token check because ISLO_SKIP_GITHUB_AUTH=1"
+  elif [[ -n "$GITHUB_AUTH_TOKEN" ]]; then
+    log "Using GH_TOKEN/GITHUB_TOKEN for git push and PR creation"
+  elif [[ "$ALLOW_MISSING_KEYS" != "1" && "$DRY_RUN" != "1" ]]; then
+    die "Missing GH_TOKEN or GITHUB_TOKEN for one-shot push/PR demo. Export one first, or set ISLO_SKIP_GITHUB_AUTH=1."
+  fi
 }
 
 prepare_islo_env_args() {
@@ -196,6 +212,14 @@ prepare_islo_env_args() {
 
   ISLO_ENV_ARGS+=("--env" "PRAXIS_GUARD_ENABLED=${PRAXIS_GUARD_ENABLED:-enforce}")
   ISLO_ENV_REDACTED_ARGS+=("--env" "PRAXIS_GUARD_ENABLED=${PRAXIS_GUARD_ENABLED:-enforce}")
+  ISLO_ENV_ARGS+=("--env" "DEMO_RUN_ID=$DEMO_RUN_ID")
+  ISLO_ENV_REDACTED_ARGS+=("--env" "DEMO_RUN_ID=$DEMO_RUN_ID")
+  ISLO_ENV_ARGS+=("--env" "ISLO_SKIP_GITHUB_VERIFY=$SKIP_GITHUB_AUTH")
+  ISLO_ENV_REDACTED_ARGS+=("--env" "ISLO_SKIP_GITHUB_VERIFY=$SKIP_GITHUB_AUTH")
+  if [[ -n "$GITHUB_AUTH_TOKEN" ]]; then
+    ISLO_ENV_ARGS+=("--env" "GH_TOKEN=$GITHUB_AUTH_TOKEN" "--env" "GITHUB_TOKEN=$GITHUB_AUTH_TOKEN")
+    ISLO_ENV_REDACTED_ARGS+=("--env" "GH_TOKEN=<redacted>" "--env" "GITHUB_TOKEN=<redacted>")
+  fi
   ISLO_ENV_ARGS+=("--env" "PRAXIS_APP_URL=${PRAXIS_APP_URL:-https://app.usepraxis.tech}")
   ISLO_ENV_REDACTED_ARGS+=("--env" "PRAXIS_APP_URL=${PRAXIS_APP_URL:-https://app.usepraxis.tech}")
   ISLO_ENV_ARGS+=("--env" "PRAXIS_FIREBASE_PROJECT_ID=${PRAXIS_FIREBASE_PROJECT_ID:-praxis-4cc80}")
@@ -226,12 +250,14 @@ prepare_agent_task() {
   fi
 
   if [[ -n "$AGENT_TASK_TEXT" ]]; then
+    AGENT_TASK_TEXT="${AGENT_TASK_TEXT//\{\{DEMO_RUN_ID\}\}/$DEMO_RUN_ID}"
     log "Using initial Cursor task from ISLO_AGENT_TASK"
     return
   fi
 
   if [[ -f "$AGENT_TASK_FILE" ]]; then
     AGENT_TASK_TEXT="$(<"$AGENT_TASK_FILE")"
+    AGENT_TASK_TEXT="${AGENT_TASK_TEXT//\{\{DEMO_RUN_ID\}\}/$DEMO_RUN_ID}"
     log "Using initial Cursor task from $AGENT_TASK_FILE"
     return
   fi
@@ -277,7 +303,6 @@ fi
 command -v auditor
 auditor version
 auditor setup all --for=cursor --project "$PWD"
-auditor setup hook --for=cursor --project "$PWD"
 node --input-type=module <<'NODE'
 import fs from "node:fs";
 import os from "node:os";
@@ -333,6 +358,18 @@ auditor policies sync
 auditor setup doctor --project "$PWD"
 auditor doctor
 auditor whoami
+if [ "${ISLO_SKIP_GITHUB_VERIFY:-0}" != "1" ]; then
+  if ! command -v gh >/dev/null 2>&1; then
+    echo "GitHub CLI is required for PR creation, but gh is not installed in the sandbox." >&2
+    exit 1
+  fi
+  if [ -z "${GH_TOKEN:-${GITHUB_TOKEN:-}}" ]; then
+    echo "Missing GH_TOKEN or GITHUB_TOKEN in the sandbox; cannot push or create PR." >&2
+    exit 1
+  fi
+  git config --global credential.https://github.com.helper '!f() { echo username=x-access-token; if [ -n "${GH_TOKEN:-}" ]; then echo "password=$GH_TOKEN"; else echo "password=$GITHUB_TOKEN"; fi; }; f'
+  gh auth status
+fi
 npm test
 SCRIPT
 )

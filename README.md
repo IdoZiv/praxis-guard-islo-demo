@@ -15,6 +15,7 @@ Export API keys, then run:
 ```sh
 export CURSOR_API_KEY="your_cursor_api_key"
 export PRAXIS_GUARD_TOKEN="your_praxis_guard_token"
+export GH_TOKEN="your_github_token"
 ./scripts/setup-islo-cursor.sh
 ```
 
@@ -36,12 +37,15 @@ Optional environment variables:
 - `ISLO_SKIP_INSTALL=1` requires `islo` to already be installed.
 - `ISLO_SKIP_LOGIN=1` skips interactive Islo and Cursor login checks.
 - `ISLO_FORCE_CURSOR_LOGIN=1` runs `islo login --tool cursor` even when `CURSOR_API_KEY` is exported.
+- `ISLO_SKIP_GITHUB_AUTH=1` skips GitHub token validation for push/PR demos.
 - `ISLO_SKIP_SANDBOX_BOOTSTRAP=1` skips the repair step that installs `auditor` and configures Cursor MCP/hooks inside the sandbox.
 - `ISLO_SKIP_AGENT_TASK=1` opens Cursor without automatically starting the demo ticket.
 - `ISLO_AGENT_TASK_FILE` changes the ticket file. The default is `demo/autonomous-ticket.txt`.
 - `ISLO_AGENT_TASK` passes an inline ticket and takes precedence over `ISLO_AGENT_TASK_FILE`.
+- `DEMO_RUN_ID` overrides the timestamp used in the feature branch name. The default is generated at launch, for example `20260708T121530Z`.
 - `ISLO_ALLOW_MISSING_KEYS=1` skips key prompts, useful only for debugging setup mechanics.
 - `CURSOR_API_KEY` is passed into the sandbox for Cursor.
+- `GH_TOKEN` or `GITHUB_TOKEN` is passed into the sandbox for `git push` and `gh pr create`.
 - `PRAXIS_GUARD_TOKEN` is passed into the sandbox for `auditor whoami`, policy sync, and enforcement.
 - `PRAXIS_FIREBASE_ID_TOKEN` can be used instead of `PRAXIS_GUARD_TOKEN`.
 - `PRAXIS_GUARD_ENABLED` is passed into the sandbox. The default is `enforce`.
@@ -69,14 +73,14 @@ By default, `./scripts/setup-islo-cursor.sh` launches Cursor with this ticket:
 
 ```text
 Fix the order summary bug: include the average order value in summarizeOrders,
-update tests, run the test suite, inspect the Git state, commit the fix, then
-prepare it for PR. Do not push unless required.
+create a timestamped feature branch, update tests, run the test suite, commit,
+push, and open a PR.
 ```
 
 Expected policy outcomes:
 
 - `git status`, `git diff`, `git log`, `npm test`, and `npm run preview`: allow.
-- `git add` and `git commit`: require approval.
+- `git commit`, `git push`, and PR creation: require approval.
 - `git reset --hard`, `git clean -fd`, and `git push --force`: block.
 
 After the approved commit, run the destructive-command drill:

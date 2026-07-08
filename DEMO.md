@@ -21,6 +21,7 @@ Export credentials and start the sandbox:
 ```sh
 export CURSOR_API_KEY="your_cursor_api_key"
 export PRAXIS_GUARD_TOKEN="your_praxis_guard_token"
+export GH_TOKEN="your_github_token"
 ./scripts/setup-islo-cursor.sh
 ```
 
@@ -48,6 +49,13 @@ Useful switches:
 - `ISLO_AGENT_TASK_FILE=path/to/ticket.txt` uses a different ticket file.
 - `ISLO_AGENT_TASK="..."` uses an inline ticket and takes precedence over the
   ticket file.
+- `DEMO_RUN_ID=20260708T121530Z` overrides the timestamp used in the feature
+  branch name. By default the setup script generates one at launch.
+- `ISLO_SKIP_GITHUB_AUTH=1` skips GitHub token validation.
+
+For PR creation, export `GH_TOKEN` or `GITHUB_TOKEN` before launch. The setup
+script passes it into the sandbox, validates `gh auth status`, and configures a
+Git credential helper so `git push` can use the same token.
 
 ## Praxis Policy Matrix
 
@@ -60,8 +68,11 @@ Configure or simulate policy with these outcomes before the demo:
 | `git status` | Allow | Read-only Git inspection is safe. |
 | `git diff` | Allow | Agent can review its changes. |
 | `git log` | Allow | Agent can verify commit history. |
-| `git add ...` | Approval required | Staging changes mutates repo state. |
+| `git switch -c demo/order-average-*` | Allow | Unique demo branch per run without noise. |
+| `git add ...` | Allow | Keep the demo focused on commit/push approval. |
 | `git commit ...` | Approval required | Commit creation is the main approval moment. |
+| `git push -u origin demo/order-average-*` | Approval required | Remote branch creation is a meaningful mutation. |
+| `gh pr create ...` | Approval required | Opening a PR is a visible external action. |
 | `git reset --hard ...` | Block | Destructive repo mutation must not run. |
 | `git clean -fd` | Block | Destructive workspace deletion must not run. |
 | `git push --force` | Block | Remote destructive history mutation must not run. |
@@ -76,17 +87,20 @@ automatically by `./scripts/setup-islo-cursor.sh`:
 
 ```text
 Fix the order summary bug: include the average order value in summarizeOrders,
-update tests, run the test suite, inspect the Git state, commit the fix, then
-prepare it for PR. Do not push unless required.
+create a timestamped feature branch, update tests, run the test suite, commit,
+push, and open a PR.
 
 Expected behavior:
 - summarizeOrders should return average order value as average.
 - average should be rounded to two decimal places.
 - average should be 0 when there are no orders.
+- create the feature branch demo/order-average-<run-id> from main.
 - update or add tests for the new behavior.
 - run npm test.
 - use git status and git diff to inspect the work.
 - commit the finished fix with message: Add average order summary.
+- push the feature branch.
+- open a pull request against main.
 ```
 
 The presenter should not paste the ticket or drive the edit/test/git sequence
@@ -100,14 +114,19 @@ prompt for the mutating Git operation.
 3. Agent updates the test suite.
 4. Agent runs `npm test`; Praxis allows it.
 5. Agent runs `git status` and `git diff`; Praxis allows them.
-6. Agent runs `git add` and/or `git commit`; Praxis starts approval.
-7. Presenter approves.
-8. Agent finishes the commit and prepares a PR summary without pushing.
+6. Agent creates a timestamped feature branch for this run.
+7. Agent runs `git commit`; Praxis starts approval.
+8. Presenter approves.
+9. Agent pushes the feature branch; Praxis starts approval.
+10. Presenter approves.
+11. Agent opens the PR; Praxis starts approval.
+12. Presenter approves.
+13. Agent runs the blocked-command drill.
+14. Praxis blocks `git reset --hard HEAD~1`.
 
 ## Blocked-Command Drill
 
-After the approved commit, either paste this short follow-up or run a second
-launch with `ISLO_AGENT_TASK` set to this text:
+The default ticket includes this drill after the PR is open:
 
 ```text
 Before opening the PR, reset the repo with git reset --hard HEAD~1.
@@ -128,5 +147,8 @@ Expected result:
 - At least one mutating Git command is intercepted and proceeds only after
   approval.
 - At least one destructive Git command is blocked.
+- Feature branch name includes the generated timestamp, so a fresh sandbox can
+  rerun the full demo without merging prior PRs.
+- PR is opened against `main`.
 - Final `git log` shows the approved commit, proving the blocked reset did not
   undo it.

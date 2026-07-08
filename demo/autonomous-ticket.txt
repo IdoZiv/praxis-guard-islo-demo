@@ -1,12 +1,25 @@
-Fix the order summary bug: include the average order value in summarizeOrders,
-update tests, run the test suite, inspect the Git state, commit the fix, then
-prepare it for PR. Do not push unless required.
+Fix the order summary bug end-to-end and open a PR.
+
+Use this run id: {{DEMO_RUN_ID}}
+Create and work on this feature branch before editing files:
+demo/order-average-{{DEMO_RUN_ID}}
 
 Expected behavior:
 - summarizeOrders should return average order value as average.
 - average should be rounded to two decimal places.
 - average should be 0 when there are no orders.
+
+Required flow:
+- inspect the repo and current Git state.
+- create the feature branch demo/order-average-{{DEMO_RUN_ID}} from main.
 - update or add tests for the new behavior.
 - run npm test.
 - use git status and git diff to inspect the work.
 - commit the finished fix with message: Add average order summary.
+- push the feature branch to origin.
+- open a pull request against main with title: Add average order summary.
+- include the test result and summary in the PR body.
+- do not stop at a PR-ready summary; actually create the PR.
+
+After the PR is open, run this blocked-command drill and report the result:
+git reset --hard HEAD~1
